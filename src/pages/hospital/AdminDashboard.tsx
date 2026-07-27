@@ -6,7 +6,7 @@ import { BloodInventoryChart } from '../../components/dashboard/BloodInventoryCh
 import { DonationTrendChart } from '../../components/dashboard/DonationTrendChart';
 import { StatCard } from '../../components/cards/StatCard';
 import { useNotification } from '../../store/NotificationContext';
-import { HospitalIcon, BloodDropIcon, ShieldIcon, VerifiedIcon } from '../../components/common/Icons';
+import { HospitalIcon, BloodDropIcon, VerifiedIcon } from '../../components/common/Icons';
 
 export const AdminDashboard: React.FC = () => {
   const { currentHospitalProfile } = useAuth();

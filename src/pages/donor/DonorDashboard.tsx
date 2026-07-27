@@ -5,7 +5,7 @@ import type { BloodRequest, DonationRecord } from '../../types';
 import { StatCard } from '../../components/cards/StatCard';
 import { PatientRequestCard } from '../../components/cards/PatientRequestCard';
 import { useNotification } from '../../store/NotificationContext';
-import { BloodDropIcon, VerifiedIcon, ClockIcon, ShieldIcon, CheckIcon } from '../../components/common/Icons';
+import { BloodDropIcon, VerifiedIcon, ClockIcon, ShieldIcon } from '../../components/common/Icons';
 
 export const DonorDashboard: React.FC = () => {
   const { currentDonorProfile } = useAuth();

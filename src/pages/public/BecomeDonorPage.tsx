@@ -3,7 +3,8 @@ import type { BloodGroup } from '../../types';
 import { BLOOD_GROUPS, TOWNS } from '../../config/constants';
 import { dbService } from '../../services/databaseService';
 import { useNotification } from '../../store/NotificationContext';
-import { BloodDropIcon, CheckIcon, ShieldIcon, VerifiedIcon } from '../../components/common/Icons';
+import { useAuth } from '../../store/AuthContext';
+import { BloodDropIcon, ShieldIcon } from '../../components/common/Icons';
 
 interface BecomeDonorPageProps {
   onNavigate: (path: string) => void;
@@ -11,6 +12,7 @@ interface BecomeDonorPageProps {
 
 export const BecomeDonorPage: React.FC<BecomeDonorPageProps> = ({ onNavigate }) => {
   const { showToast } = useNotification();
+  const { signUp, user } = useAuth();
   const [currentStep, setCurrentStep] = useState<number>(1);
 
   // Step 1 State
@@ -65,9 +67,16 @@ export const BecomeDonorPage: React.FC<BecomeDonorPageProps> = ({ onNavigate }) 
     }
   };
 
-  const handleFinalSubmit = () => {
+  const handleFinalSubmit = async () => {
+    const defaultPassword = 'password123';
+    try {
+      await signUp(email, defaultPassword, 'donor', fullName, phone, town);
+    } catch (e) {
+      console.warn('Signup auth error:', e);
+    }
+
     dbService.registerDonor({
-      user_id: `usr-${Date.now()}`,
+      user_id: user?.id || `usr-donor-${Date.now()}`,
       full_name: fullName,
       email,
       phone,

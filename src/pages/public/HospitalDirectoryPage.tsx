@@ -5,15 +5,17 @@ import { TOWNS } from '../../config/constants';
 import { HospitalCard } from '../../components/cards/HospitalCard';
 import { HospitalMap } from '../../components/maps/HospitalMap';
 import { Modal } from '../../components/common/Modal';
-import { SearchIcon, FilterIcon, HospitalIcon, BloodDropIcon, HeartOrganIcon, VerifiedIcon, PhoneIcon } from '../../components/common/Icons';
+import { SearchIcon, HospitalIcon, BloodDropIcon, HeartOrganIcon, VerifiedIcon, PhoneIcon } from '../../components/common/Icons';
 
 interface HospitalDirectoryPageProps {
   onNavigate: (path: string) => void;
 }
 
 export const HospitalDirectoryPage: React.FC<HospitalDirectoryPageProps> = ({ onNavigate }) => {
-  const [hospitals, setHospitals] = useState<Hospital[]>(dbService.getHospitals());
-  const [selectedTown, setSelectedTown] = useState<string>('All Towns');
+  const [hospitals, setHospitals] = useState<Hospital[]>(() => dbService.getHospitals());
+  const [selectedTown, setSelectedTown] = useState<string>('All Districts (Tamil Nadu)');
+  const [loading, setLoading] = useState<boolean>(false);
+  const [apiError, setApiError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [filterBloodBank, setFilterBloodBank] = useState<boolean>(false);
   const [filterOrganCenter, setFilterOrganCenter] = useState<boolean>(false);
@@ -24,10 +26,28 @@ export const HospitalDirectoryPage: React.FC<HospitalDirectoryPageProps> = ({ on
   const [selectedStock, setSelectedStock] = useState<BloodInventoryItem[]>([]);
 
   useEffect(() => {
-    return dbService.subscribe(() => {
-      setHospitals(dbService.getHospitals());
+    let isMounted = true;
+    
+    // Background async fetch without full screen blocking
+    dbService.getHospitalsAsync(selectedTown).then(res => {
+      if (isMounted) {
+        setHospitals(res.hospitals);
+        setApiError(res.apiError);
+        setLoading(false);
+      }
     });
-  }, []);
+
+    const unsubscribe = dbService.subscribe(() => {
+      if (isMounted) {
+        setHospitals(dbService.getHospitals());
+      }
+    });
+
+    return () => {
+      isMounted = false;
+      unsubscribe();
+    };
+  }, [selectedTown]);
 
   const handleOpenDetail = (hospital: Hospital) => {
     setSelectedHospital(hospital);
@@ -35,7 +55,19 @@ export const HospitalDirectoryPage: React.FC<HospitalDirectoryPageProps> = ({ on
   };
 
   const filteredHospitals = hospitals.filter(h => {
-    if (selectedTown !== 'All Towns' && h.town !== selectedTown) return false;
+    if (selectedTown !== 'All Districts (Tamil Nadu)') {
+      const townQuery = selectedTown.split(' ')[0].split('/')[0].replace(/[^a-zA-Z]/g, '').toLowerCase();
+      const hospitalTown = (h.town || '').toLowerCase();
+      const hospitalAddr = (h.address || '').toLowerCase();
+      const hospitalName = (h.name || '').toLowerCase();
+
+      const match = hospitalTown.includes(townQuery) ||
+                    townQuery.includes(hospitalTown) ||
+                    hospitalAddr.includes(townQuery) ||
+                    hospitalName.includes(townQuery);
+      if (!match) return false;
+    }
+
     if (filterBloodBank && !h.blood_bank_available) return false;
     if (filterOrganCenter && !h.organ_center_available) return false;
     if (
@@ -55,7 +87,7 @@ export const HospitalDirectoryPage: React.FC<HospitalDirectoryPageProps> = ({ on
         <div>
           <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Verified Hospital Directory</h1>
           <p className="text-slate-500 text-sm font-mono mt-1">
-            {filteredHospitals.length} Healthcare Centers mapped across regional towns
+            {filteredHospitals.length} Healthcare Centers mapped across Tamil Nadu districts
           </p>
         </div>
 
@@ -80,6 +112,22 @@ export const HospitalDirectoryPage: React.FC<HospitalDirectoryPageProps> = ({ on
         </div>
       </div>
 
+      {/* User Error Banner */}
+      {apiError && (
+        <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-amber-900 text-xs font-semibold flex items-center justify-between gap-3 shadow-xs">
+          <span>{apiError}</span>
+          <button
+            onClick={() => {
+              setSelectedTown('Chennai');
+              setApiError(null);
+            }}
+            className="px-3 py-1 bg-amber-200 hover:bg-amber-300 text-amber-900 font-bold rounded-lg text-[11px]"
+          >
+            Switch to Chennai
+          </button>
+        </div>
+      )}
+
       {/* Sticky Filter Bar */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3">
@@ -95,7 +143,7 @@ export const HospitalDirectoryPage: React.FC<HospitalDirectoryPageProps> = ({ on
             />
           </div>
 
-          {/* Town Selector */}
+          {/* District Selector */}
           <div>
             <select
               value={selectedTown}
@@ -140,7 +188,7 @@ export const HospitalDirectoryPage: React.FC<HospitalDirectoryPageProps> = ({ on
           {/* Reset Filters */}
           <button
             onClick={() => {
-              setSelectedTown('All Towns');
+              setSelectedTown('All Districts (Tamil Nadu)');
               setSearchQuery('');
               setFilterBloodBank(false);
               setFilterOrganCenter(false);
@@ -152,13 +200,35 @@ export const HospitalDirectoryPage: React.FC<HospitalDirectoryPageProps> = ({ on
         </div>
       </div>
 
-      {/* Main Content (Grid or Map) */}
-      {viewMode === 'map' ? (
+      {/* Main Content (Loading, Grid or Map) */}
+      {loading ? (
+        <div className="p-12 text-center bg-white rounded-3xl border border-slate-200 space-y-3">
+          <div className="w-10 h-10 border-4 border-[#0A5FBF] border-t-transparent rounded-full animate-spin mx-auto"></div>
+          <p className="text-xs text-slate-500 font-mono">Fetching OpenStreetMap verified hospitals for {selectedTown}...</p>
+        </div>
+      ) : viewMode === 'map' ? (
         <HospitalMap
           hospitals={filteredHospitals}
           selectedHospitalId={selectedHospital?.id}
           onSelectHospital={handleOpenDetail}
         />
+      ) : filteredHospitals.length === 0 ? (
+        <div className="p-12 text-center bg-white rounded-3xl border border-slate-200 space-y-4">
+          <HospitalIcon size={40} className="text-slate-300 mx-auto" />
+          <h3 className="text-lg font-bold text-slate-800">No Hospitals Found</h3>
+          <p className="text-xs text-slate-500 max-w-md mx-auto">
+            No healthcare centers currently match your search for "{searchQuery || selectedTown}". Try clearing search keywords or selecting a major district like Chennai or Coimbatore.
+          </p>
+          <button
+            onClick={() => {
+              setSelectedTown('All Districts (Tamil Nadu)');
+              setSearchQuery('');
+            }}
+            className="px-4 py-2 bg-[#0A5FBF] text-white font-bold text-xs rounded-xl shadow-md"
+          >
+            Show All Tamil Nadu Hospitals
+          </button>
+        </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredHospitals.map(hospital => (

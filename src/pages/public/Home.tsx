@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BloodDropIcon, HeartOrganIcon, HospitalIcon, ShieldIcon, ActivityIcon, EmergencyIcon, CheckIcon, StarIcon } from '../../components/common/Icons';
+import { BloodDropIcon, HeartOrganIcon, HospitalIcon, ShieldIcon, ActivityIcon, EmergencyIcon, StarIcon, CheckIcon } from '../../components/common/Icons';
 
 interface HomeProps {
   onNavigate: (path: string) => void;

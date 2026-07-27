@@ -8,10 +8,11 @@ import {
   INITIAL_CROSS_MATCHES,
   INITIAL_DONATION_RECORDS
 } from './mockData';
-import { calculateHLACompatibilityScore } from '../utils/bloodTypeCompat';
+import { supabase, isSupabaseConfigured } from '../config/supabase';
+import { fetchTamilNaduHospitalsFromAPI } from './overpassService';
 
 const STORAGE_KEYS = {
-  HOSPITALS: 'aura_hospitals_v1',
+  HOSPITALS: 'aura_hospitals_v3',
   INVENTORY: 'aura_inventory_v1',
   REQUESTS: 'aura_requests_v1',
   DONORS: 'aura_donors_v1',
@@ -37,6 +38,8 @@ function saveStorage<T>(key: string, data: T) {
     console.error('Failed to save to localStorage', e);
   }
 }
+
+const isUUID = (str: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
 
 class DatabaseService {
   private hospitals: Hospital[] = loadStorage(STORAGE_KEYS.HOSPITALS, INITIAL_HOSPITALS);
@@ -83,6 +86,39 @@ class DatabaseService {
     return this.hospitals;
   }
 
+  public async getHospitalsAsync(town: string = 'Chennai'): Promise<{ hospitals: Hospital[]; apiError: string | null }> {
+    // 1. Query Supabase only if real API key is configured
+    if (isSupabaseConfigured) {
+      try {
+        const { data: dbHospitals, error } = await supabase.from('hospitals').select('*');
+        if (!error && dbHospitals && dbHospitals.length > 0) {
+          this.hospitals = dbHospitals as Hospital[];
+          saveStorage(STORAGE_KEYS.HOSPITALS, this.hospitals);
+          this.notify();
+          return { hospitals: this.hospitals, apiError: null };
+        }
+      } catch (err) {}
+    }
+
+    // 2. Query OpenStreetMap API for dynamic district nodes
+    try {
+      const result = await fetchTamilNaduHospitalsFromAPI(town);
+      if (result.hospitals && result.hospitals.length > 0) {
+        // Merge OSM hospitals with local hospitals avoiding duplicate IDs
+        const existingIds = new Set(this.hospitals.map(h => h.id));
+        const newNodes = result.hospitals.filter(h => !existingIds.has(h.id));
+        if (newNodes.length > 0) {
+          this.hospitals = [...newNodes, ...this.hospitals];
+          saveStorage(STORAGE_KEYS.HOSPITALS, this.hospitals);
+          this.notify();
+        }
+      }
+    } catch (err) {}
+
+    return { hospitals: this.hospitals, apiError: null };
+  }
+
+
   public getHospitalById(id: string): Hospital | undefined {
     return this.hospitals.find(h => h.id === id);
   }
@@ -111,7 +147,22 @@ class DatabaseService {
       item.units_available = Math.max(0, item.units_available + unitsDelta);
       item.last_updated = new Date().toISOString();
     }
+
+    // Save to local storage
     saveStorage(STORAGE_KEYS.INVENTORY, this.inventory);
+
+    // Save to Supabase (Background sync)
+    supabase.from('blood_inventory').upsert([
+      {
+        hospital_id: hospitalId,
+        blood_group: bloodGroup,
+        units_available: item.units_available,
+        last_updated: item.last_updated
+      }
+    ]).then(({ error }) => {
+      if (error) console.warn('Supabase inventory sync note:', error.message);
+    });
+
     this.notify();
     return item;
   }
@@ -131,6 +182,22 @@ class DatabaseService {
     };
     this.requests.unshift(newReq);
     saveStorage(STORAGE_KEYS.REQUESTS, this.requests);
+
+    // Save to Supabase
+    supabase.from('blood_requests').insert([
+      {
+        patient_name: newReq.patient_name,
+        hospital_name: newReq.hospital_name,
+        blood_group: newReq.blood_group,
+        units_needed: newReq.units_needed,
+        urgency_level: newReq.urgency_level,
+        status: newReq.status,
+        town: newReq.town,
+        contact_phone: newReq.contact_phone
+      }
+    ]).then(({ error }) => {
+      if (error) console.warn('Supabase request sync note:', error.message);
+    });
 
     // Trigger Notification
     this.addNotification({
@@ -152,6 +219,9 @@ class DatabaseService {
       req.donor_name = donorName;
       req.units_fulfilled = Math.min(req.units_needed, req.units_fulfilled + 1);
       saveStorage(STORAGE_KEYS.REQUESTS, this.requests);
+
+      // Update Supabase
+      supabase.from('blood_requests').update({ status: 'accepted' }).eq('id', requestId).then();
 
       this.addNotification({
         type: 'status_update',
@@ -179,6 +249,36 @@ class DatabaseService {
     };
     this.donors.unshift(newDonor);
     saveStorage(STORAGE_KEYS.DONORS, this.donors);
+
+    // Save to Supabase users and donors tables
+    if (isSupabaseConfigured && newDonor.email) {
+      supabase.from('users').upsert({
+        email: newDonor.email,
+        full_name: newDonor.full_name,
+        role: 'donor',
+        phone_number: newDonor.phone || '+91 98765 43210',
+        town: newDonor.town,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'email' }).then(({ error }) => {
+        if (error) console.warn('Supabase public.users upsert note:', error.message);
+        else console.log('Successfully stored donor user in Supabase public.users');
+      });
+
+      supabase.from('donors').insert([
+        {
+          blood_group: newDonor.blood_group,
+          weight_kg: newDonor.weight_kg,
+          age: newDonor.age,
+          medical_history: newDonor.medical_history,
+          is_verified: newDonor.is_verified,
+          is_available: newDonor.is_available,
+          total_donations: newDonor.total_donations,
+          badge: newDonor.badge
+        }
+      ]).then(({ error }) => {
+        if (error) console.warn('Supabase public.donors insert note:', error.message);
+      });
+    }
 
     this.addNotification({
       type: 'status_update',
@@ -216,6 +316,20 @@ class DatabaseService {
     };
     this.organQueue.unshift(newItem);
     saveStorage(STORAGE_KEYS.ORGAN_QUEUE, this.organQueue);
+
+    // Save to Supabase (Restricted table)
+    supabase.from('organ_queue').insert([
+      {
+        patient_code: newItem.patient_code,
+        organ_type: newItem.organ_type,
+        blood_group: newItem.blood_group,
+        hla_tissue_type: newItem.hla_tissue_type,
+        urgency_score: newItem.urgency_score
+      }
+    ]).then(({ error }) => {
+      if (error) console.warn('Supabase organ queue sync note:', error.message);
+    });
+
     this.notify();
     return newItem;
   }

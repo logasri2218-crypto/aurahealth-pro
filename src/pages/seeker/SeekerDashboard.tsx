@@ -5,7 +5,7 @@ import { BloodRequestForm } from '../../components/forms/BloodRequestForm';
 import { Modal } from '../../components/common/Modal';
 import { DonorCard } from '../../components/cards/DonorCard';
 import { useNotification } from '../../store/NotificationContext';
-import { BloodDropIcon, EmergencyIcon, ClockIcon } from '../../components/common/Icons';
+import { EmergencyIcon } from '../../components/common/Icons';
 
 export const SeekerDashboard: React.FC = () => {
   const { showToast } = useNotification();
