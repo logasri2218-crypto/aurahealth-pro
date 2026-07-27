@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import type { BloodRequest, UrgencyLevel, BloodGroup } from '../../types';
+import type { BloodRequest } from '../../types';
 import { dbService } from '../../services/databaseService';
 import { PatientRequestCard } from '../../components/cards/PatientRequestCard';
 import { Modal } from '../../components/common/Modal';
@@ -7,7 +7,7 @@ import { BloodRequestForm } from '../../components/forms/BloodRequestForm';
 import { useAuth } from '../../store/AuthContext';
 import { useNotification } from '../../store/NotificationContext';
 import { BLOOD_GROUPS } from '../../config/constants';
-import { BloodDropIcon, EmergencyIcon, VerifiedIcon, PhoneIcon } from '../../components/common/Icons';
+import { EmergencyIcon } from '../../components/common/Icons';
 
 interface BloodRequestsPageProps {
   onNavigate: (path: string) => void;

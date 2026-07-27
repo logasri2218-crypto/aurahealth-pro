@@ -6,7 +6,7 @@ import { getStatusBadgeColor } from '../../utils/formatters';
 import { Modal } from '../../components/common/Modal';
 import { OrganMatchForm } from '../../components/forms/OrganMatchForm';
 import { useNotification } from '../../store/NotificationContext';
-import { HeartOrganIcon, ShieldIcon, TruckIcon, VerifiedIcon } from '../../components/common/Icons';
+import { HeartOrganIcon, ShieldIcon, TruckIcon } from '../../components/common/Icons';
 
 export const OrganQueuePage: React.FC = () => {
   const { showToast } = useNotification();

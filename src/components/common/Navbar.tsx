@@ -11,7 +11,7 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ currentPath, onNavigate }) => {
-  const { role, user } = useAuth();
+  const { role, user, logout } = useAuth();
   const { notifications, unreadCount, markAsRead } = useNotification();
   const [showNotifDrawer, setShowNotifDrawer] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -26,6 +26,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPath, onNavigate }) => {
         return '/dashboard/hospital';
       case 'organ_coordinator':
         return '/dashboard/organ-coordinator';
+      case 'super_admin':
+        return '/dashboard/admin';
       default:
         return '/dashboard/donor';
     }
@@ -41,6 +43,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPath, onNavigate }) => {
   if (role !== 'public') {
     navLinks.push({ label: 'My Portal', path: getDashboardPathForRole() });
   }
+
 
   return (
     <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-xl border-b border-slate-200/80 shadow-xs">
@@ -169,13 +172,35 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPath, onNavigate }) => {
             )}
           </div>
 
-          {/* Quick CTA */}
-          <button
-            onClick={() => onNavigate(getDashboardPathForRole())}
-            className="bg-[#0A5FBF] hover:bg-blue-700 text-white font-extrabold text-xs px-5 py-2.5 rounded-xl shadow-md shadow-blue-600/20 transition-all border border-blue-400/20"
-          >
-            Portal Dashboard
-          </button>
+          {/* Quick CTA & Sign Out */}
+          {user ? (
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => onNavigate(getDashboardPathForRole())}
+                className="bg-[#0A5FBF] hover:bg-blue-700 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow-md shadow-blue-600/20 transition-all border border-blue-400/20 hidden sm:inline-block"
+              >
+                Portal Dashboard
+              </button>
+              <button
+                onClick={async () => {
+                  await logout();
+                  onNavigate('/login');
+                }}
+                className="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs px-3.5 py-2.5 rounded-xl transition-all"
+                title="Sign Out of session"
+              >
+                Sign Out 🚪
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={() => onNavigate('/login')}
+              className="bg-[#0A5FBF] hover:bg-blue-700 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow-md shadow-blue-600/20 transition-all"
+            >
+              Sign In 🔑
+            </button>
+          )}
+
 
           {/* Mobile Menu Toggle */}
           <button

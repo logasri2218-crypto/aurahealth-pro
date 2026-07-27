@@ -1,4 +1,5 @@
-export type UserRole = 'public' | 'donor' | 'seeker' | 'hospital_admin' | 'organ_coordinator';
+export type UserRole = 'public' | 'donor' | 'seeker' | 'hospital_admin' | 'organ_coordinator' | 'super_admin';
+
 
 export type BloodGroup = 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-';
 
