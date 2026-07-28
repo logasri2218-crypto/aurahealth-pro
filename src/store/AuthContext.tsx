@@ -12,6 +12,7 @@ interface AuthContextType {
   login: (email: string, role: UserRole, password?: string) => Promise<void>;
   signUp: (email: string, password: string, role: UserRole, full_name?: string, phone_number?: string, town?: string) => Promise<void>;
   logout: () => Promise<void>;
+  approveUser: (userId: string) => Promise<void>;
 }
 
 const STORAGE_KEY_USER = 'aura_auth_user';
@@ -26,16 +27,29 @@ const syncUserToSupabase = async (u: User) => {
       email: u.email,
       full_name: u.full_name || u.email.split('@')[0].toUpperCase(),
       role: u.role || 'public',
-      phone_number: u.phone_number || '+91 98765 43210',
       town: u.town || 'Chennai',
       updated_at: new Date().toISOString()
     };
+    if (u.phone_number) {
+      payload.phone_number = u.phone_number;
+    }
     if (isUUID(u.id)) {
       payload.id = u.id;
     }
     const { data, error } = await supabase.from('users').upsert(payload, { onConflict: 'email' }).select();
     if (error) {
-      console.warn('Supabase public.users upsert note:', error.message);
+      if (error.code === '23505') {
+        // Unique constraint violation (e.g. users_phone_number_key)
+        delete payload.phone_number;
+        const { data: retryData, error: retryErr } = await supabase.from('users').upsert(payload, { onConflict: 'email' }).select();
+        if (!retryErr && retryData && retryData[0]) {
+          console.log('Saved user record to Supabase public.users (omitted duplicate phone_number):', retryData[0]);
+        }
+      } else if (error.code === '42501') {
+        console.info('Supabase RLS Policy Note: Run Section 8 of supabase_schema.sql in Supabase SQL Editor to grant public.users write permission.');
+      } else {
+        console.warn('Supabase public.users upsert note:', error.message);
+      }
     } else if (data && data[0]) {
       console.log('Saved user record to Supabase public.users:', data[0]);
     }
@@ -74,6 +88,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (u) {
       localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(u));
       localStorage.setItem(STORAGE_KEY_ROLE, r);
+      dbService.addUser(u);
       syncUserToSupabase(u);
     } else {
       localStorage.removeItem(STORAGE_KEY_USER);
@@ -108,8 +123,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             email: session.user.email || 'user@auradonation.org',
             full_name: session.user.user_metadata?.full_name || session.user.email?.split('@')[0].toUpperCase() || 'User',
             role: metaRole,
-            phone_number: session.user.user_metadata?.phone_number || '+91 98765 43210',
+            phone_number: session.user.user_metadata?.phone_number || undefined,
             town: session.user.user_metadata?.town || 'Chennai',
+            is_approved: true,
             created_at: session.user.created_at || new Date().toISOString()
           };
           saveSession(authenticatedUser, metaRole);
@@ -124,8 +140,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             email: session.user.email || 'user@auradonation.org',
             full_name: session.user.user_metadata?.full_name || session.user.email?.split('@')[0].toUpperCase() || 'User',
             role: metaRole,
-            phone_number: session.user.user_metadata?.phone_number || '+91 98765 43210',
+            phone_number: session.user.user_metadata?.phone_number || undefined,
             town: session.user.user_metadata?.town || 'Chennai',
+            is_approved: true,
             created_at: session.user.created_at || new Date().toISOString()
           };
           saveSession(authenticatedUser, metaRole);
@@ -147,7 +164,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       saveSession(null, 'public');
     } else {
       if (user) {
-        const updated = { ...user, role: newRole };
+        const updated = { ...user, role: newRole, is_approved: true };
         saveSession(updated, newRole);
       } else {
         const newU: User = {
@@ -155,8 +172,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           email: `${newRole}@auradonation.org`,
           full_name: newRole === 'donor' ? 'Sarah Connor' : `${newRole.replace('_', ' ').toUpperCase()} User`,
           role: newRole,
-          phone_number: '+91 98765 00001',
+          phone_number: '+91 98765 43210',
           town: 'Chennai',
+          is_approved: true,
           created_at: new Date().toISOString()
         };
         saveSession(newU, newRole);
@@ -169,33 +187,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const { data, error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) {
-          // If user credentials not found in Supabase, sign them up automatically
-          const { data: signUpData, error: signUpErr } = await supabase.auth.signUp({
-            email,
-            password,
-            options: {
-              data: {
-                role: selectedRole,
-                full_name: email.split('@')[0].toUpperCase()
+          try {
+            const { data: signUpData, error: signUpErr } = await supabase.auth.signUp({
+              email,
+              password,
+              options: {
+                data: {
+                  role: selectedRole,
+                  full_name: email.split('@')[0].toUpperCase()
+                }
               }
+            });
+            if (!signUpErr && signUpData.user) {
+              const newUser: User = {
+                id: signUpData.user.id,
+                email: email,
+                full_name: signUpData.user.user_metadata?.full_name || email.split('@')[0].toUpperCase(),
+                role: selectedRole,
+                phone_number: '',
+                town: 'Chennai',
+                is_approved: true,
+                created_at: new Date().toISOString()
+              };
+              saveSession(newUser, selectedRole);
+              return;
             }
-          });
-          if (signUpErr) throw signUpErr;
-          if (signUpData.user) {
-            const newUser: User = {
-              id: signUpData.user.id,
-              email: email,
-              full_name: signUpData.user.user_metadata?.full_name || email.split('@')[0].toUpperCase(),
-              role: selectedRole,
-              phone_number: '+91 98765 43210',
-              town: 'Chennai',
-              created_at: new Date().toISOString()
-            };
-            saveSession(newUser, selectedRole);
-            return;
+          } catch (signUpFail) {
+            console.warn('Supabase auth signup notice:', signUpFail);
           }
         }
-        if (data.user) {
+        if (data && data.user) {
           const metaRole = (data.user.user_metadata?.role as UserRole) || selectedRole;
           await supabase.auth.updateUser({
             data: { role: metaRole }
@@ -205,8 +226,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             email: email,
             full_name: data.user.user_metadata?.full_name || email.split('@')[0].toUpperCase(),
             role: metaRole,
-            phone_number: data.user.user_metadata?.phone_number || '+91 98765 43210',
+            phone_number: data.user.user_metadata?.phone_number || '',
             town: data.user.user_metadata?.town || 'Chennai',
+            is_approved: true,
             created_at: data.user.created_at || new Date().toISOString()
           };
           saveSession(authedUser, metaRole);
@@ -217,14 +239,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
 
-    // Local persistent session creation
+    // Local persistent session creation (with Supabase table sync)
     const newUser: User = {
       id: `usr-${selectedRole}-${Date.now()}`,
       email,
       full_name: email.split('@')[0].toUpperCase(),
       role: selectedRole,
-      phone_number: '+91 98765 43210',
+      phone_number: '',
       town: 'Chennai',
+      is_approved: true,
       created_at: new Date().toISOString()
     };
     saveSession(newUser, selectedRole);
@@ -248,27 +271,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             data: {
               role: selectedRole,
               full_name: name,
-              phone_number: phone_number || '+91 98765 43210',
+              phone_number: phone_number || '',
               town: town || 'Chennai'
             }
           }
         });
-        if (error) throw error;
-        if (data.user) {
+        if (!error && data.user) {
           const newUser: User = {
             id: data.user.id,
             email: email,
             full_name: name,
             role: selectedRole,
-            phone_number: phone_number || '+91 98765 43210',
+            phone_number: phone_number || '',
             town: town || 'Chennai',
+            is_approved: selectedRole === 'super_admin' || email.includes('auradonation.org'),
             created_at: new Date().toISOString()
           };
           saveSession(newUser, selectedRole);
           return;
         }
       } catch (err) {
-        console.warn('Supabase signup fallback:', err);
+        console.warn('Supabase signup notice:', err);
       }
     }
 
@@ -277,11 +300,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       email,
       full_name: name,
       role: selectedRole,
-      phone_number: phone_number || '+91 98765 43210',
+      phone_number: phone_number || '',
       town: town || 'Chennai',
+      is_approved: selectedRole === 'super_admin' || email.includes('auradonation.org'),
       created_at: new Date().toISOString()
     };
     saveSession(newUser, selectedRole);
+  };
+
+  const approveUser = async (userId: string) => {
+    dbService.approveUserAccount(userId);
+    if (user && user.id === userId) {
+      const updated = { ...user, is_approved: true };
+      saveSession(updated, user.role);
+    }
   };
 
   const logout = async () => {
@@ -302,7 +334,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const currentHospitalProfile = hospitalList.find(h => h.admin_user_id === user?.id) || hospitalList[0] || null;
 
   return (
-    <AuthContext.Provider value={{ user, role, currentDonorProfile, currentHospitalProfile, setRole, login, signUp, logout }}>
+    <AuthContext.Provider value={{ user, role, currentDonorProfile, currentHospitalProfile, setRole, login, signUp, logout, approveUser }}>
       {children}
     </AuthContext.Provider>
   );

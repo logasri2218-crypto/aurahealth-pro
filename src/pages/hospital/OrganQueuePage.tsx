@@ -104,62 +104,73 @@ export const OrganQueuePage: React.FC = () => {
           <p className="text-xs text-slate-500 p-4">No active cross-town dispatches running currently.</p>
         ) : (
           <div className="space-y-3">
-            {crossMatches.map(m => (
-              <div
-                key={m.id}
-                className="p-4 rounded-xl border border-purple-200 bg-purple-50/40 space-y-3"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <span className="text-xs font-bold text-purple-900 uppercase font-mono">
-                      {m.organ_or_blood.toUpperCase()} DISPATCH ({m.blood_group})
-                    </span>
-                    <p className="text-xs text-slate-700 font-medium">
-                      From <span className="font-bold">{m.source_hospital_name}</span> ({m.source_town}) →{' '}
-                      <span className="font-bold">{m.target_hospital_name}</span> ({m.target_town})
-                    </p>
+            {crossMatches.map(m => {
+              const organType = (m.organ_or_blood || 'organ').toUpperCase();
+              const bloodGroup = m.blood_group || 'O+';
+              const matchStatus = (m.match_status || (m as any).status || 'pending_confirmation').replace('_', ' ').toUpperCase();
+              const sourceTown = m.source_town || (m as any).donor_town || 'Coimbatore';
+              const sourceHosp = m.source_hospital_name || 'Source Hospital';
+              const targetTown = m.target_town || (m as any).recipient_town || 'Chennai';
+              const targetHosp = m.target_hospital_name || 'Target Hospital';
+              const etaMins = m.estimated_arrival_mins || 25;
+
+              return (
+                <div
+                  key={m.id}
+                  className="p-4 rounded-xl border border-purple-200 bg-purple-50/40 space-y-3"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <span className="text-xs font-bold text-purple-900 uppercase font-mono">
+                        {organType} DISPATCH ({bloodGroup})
+                      </span>
+                      <p className="text-xs text-slate-700 font-medium">
+                        From <span className="font-bold">{sourceHosp}</span> ({sourceTown}) →{' '}
+                        <span className="font-bold">{targetHosp}</span> ({targetTown})
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200 font-mono">
+                        ETA: {etaMins} mins
+                      </span>
+                      <span className="px-3 py-1 rounded-full text-xs font-bold bg-purple-600 text-white font-mono">
+                        {matchStatus}
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200 font-mono">
-                      ETA: {m.estimated_arrival_mins} mins
-                    </span>
-                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-purple-600 text-white font-mono">
-                      {m.match_status.replace('_', ' ').toUpperCase()}
-                    </span>
+                  {/* Dual Doctor Approvals */}
+                  <div className="pt-2 border-t border-purple-200/60 flex items-center justify-between text-xs font-mono">
+                    <div className="flex items-center gap-4">
+                      <span className="text-emerald-700 font-bold">
+                        ✓ Source Doctor Clearance ({sourceTown.split(' ')[0]})
+                      </span>
+                      <span
+                        className={
+                          m.doctor_confirmation_target
+                            ? 'text-emerald-700 font-bold'
+                            : 'text-amber-700 font-bold'
+                        }
+                      >
+                        {m.doctor_confirmation_target
+                          ? '✓ Target Doctor Clearance Verified'
+                          : '⏳ Pending Target Doctor Sign-off'}
+                      </span>
+                    </div>
+
+                    {!m.doctor_confirmation_target && (
+                      <button
+                        onClick={() => handleDoctorApprove(m.id)}
+                        className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] rounded-lg shadow-sm"
+                      >
+                        Grant Target Medical Clearance
+                      </button>
+                    )}
                   </div>
                 </div>
-
-                {/* Dual Doctor Approvals */}
-                <div className="pt-2 border-t border-purple-200/60 flex items-center justify-between text-xs font-mono">
-                  <div className="flex items-center gap-4">
-                    <span className="text-emerald-700 font-bold">
-                      ✓ Source Doctor Clearance ({m.source_town.split(' ')[0]})
-                    </span>
-                    <span
-                      className={
-                        m.doctor_confirmation_target
-                          ? 'text-emerald-700 font-bold'
-                          : 'text-amber-700 font-bold'
-                      }
-                    >
-                      {m.doctor_confirmation_target
-                        ? '✓ Target Doctor Clearance Verified'
-                        : '⏳ Pending Target Doctor Sign-off'}
-                    </span>
-                  </div>
-
-                  {!m.doctor_confirmation_target && (
-                    <button
-                      onClick={() => handleDoctorApprove(m.id)}
-                      className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] rounded-lg shadow-sm"
-                    >
-                      Grant Target Medical Clearance
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -203,8 +214,8 @@ export const OrganQueuePage: React.FC = () => {
                   </td>
                   <td className="p-3 text-slate-700 font-sans">{item.hospital_name}</td>
                   <td className="p-3">
-                    <span className={`px-2.5 py-0.5 rounded-md font-bold border ${getStatusBadgeColor(item.status)}`}>
-                      {item.status.toUpperCase()}
+                    <span className={`px-2.5 py-0.5 rounded-md font-bold border ${getStatusBadgeColor(item.status || 'waiting')}`}>
+                      {(item.status || 'waiting').toUpperCase()}
                     </span>
                   </td>
                   <td className="p-3 text-right space-x-2">

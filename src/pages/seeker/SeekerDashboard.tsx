@@ -9,13 +9,14 @@ import { EmergencyIcon } from '../../components/common/Icons';
 
 export const SeekerDashboard: React.FC = () => {
   const { showToast } = useNotification();
-  const [requests, setRequests] = useState<BloodRequest[]>(dbService.getBloodRequests());
+  const [requests, setRequests] = useState<BloodRequest[]>(dbService.getBloodRequests({ includePendingApproval: true }));
   const [donors, setDonors] = useState<Donor[]>(dbService.getDonors());
   const [showCreateModal, setShowCreateModal] = useState<boolean>(false);
 
   useEffect(() => {
+    setRequests(dbService.getBloodRequests({ includePendingApproval: true }));
     return dbService.subscribe(() => {
-      setRequests(dbService.getBloodRequests());
+      setRequests(dbService.getBloodRequests({ includePendingApproval: true }));
       setDonors(dbService.getDonors());
     });
   }, []);
@@ -68,6 +69,15 @@ export const SeekerDashboard: React.FC = () => {
                   <span className="px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-red-100 text-red-700 border border-red-200">
                     {r.urgency_level}
                   </span>
+                  {r.is_approved === false ? (
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-300">
+                      ⏳ Waiting Super Admin Approval
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 border border-emerald-300">
+                      🟢 Approved & Broadcasted
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs text-slate-700 font-medium">
                   Patient: <span className="font-bold">{r.patient_name}</span> • {r.hospital_name}

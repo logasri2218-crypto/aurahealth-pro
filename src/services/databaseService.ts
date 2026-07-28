@@ -1,4 +1,4 @@
-import type { Hospital, BloodInventoryItem, BloodRequest, Donor, OrganQueueItem, CrossTownMatch, AppNotification, DonationRecord, BloodGroup, OrganType, UrgencyLevel } from '../types';
+import type { Hospital, BloodInventoryItem, BloodRequest, Donor, OrganQueueItem, CrossTownMatch, AppNotification, DonationRecord, BloodGroup, OrganType, UrgencyLevel, User, UserRole, RequestStatus } from '../types';
 import {
   INITIAL_HOSPITALS,
   INITIAL_BLOOD_INVENTORY,
@@ -12,6 +12,7 @@ import { supabase, isSupabaseConfigured } from '../config/supabase';
 import { fetchTamilNaduHospitalsFromAPI } from './overpassService';
 
 const STORAGE_KEYS = {
+  USERS: 'aura_users_v2',
   HOSPITALS: 'aura_hospitals_v3',
   INVENTORY: 'aura_inventory_v1',
   REQUESTS: 'aura_requests_v1',
@@ -21,6 +22,79 @@ const STORAGE_KEYS = {
   NOTIFICATIONS: 'aura_notifications_v1',
   DONATION_RECORDS: 'aura_donations_v1'
 };
+
+const INITIAL_USERS: User[] = [
+  {
+    id: 'usr-admin-1',
+    email: 'admin@auradonation.org',
+    full_name: 'Master Super Admin',
+    role: 'super_admin',
+    phone_number: '+91 98765 99999',
+    town: 'Chennai',
+    is_approved: true,
+    created_at: '2024-01-01T00:00:00Z'
+  },
+  {
+    id: 'usr-donor-1',
+    email: 'sarah.c@auradonation.org',
+    full_name: 'Sarah Connor',
+    role: 'donor',
+    phone_number: '+91 98765 00001',
+    town: 'Chennai',
+    is_approved: true,
+    created_at: '2024-01-15T00:00:00Z'
+  },
+  {
+    id: 'usr-donor-2',
+    email: 'vikram.s@auradonation.org',
+    full_name: 'Vikram Sethi',
+    role: 'donor',
+    phone_number: '+91 98765 00002',
+    town: 'Coimbatore',
+    is_approved: true,
+    created_at: '2023-11-20T00:00:00Z'
+  },
+  {
+    id: 'usr-donor-3',
+    email: 'priya.r@auradonation.org',
+    full_name: 'Priya Raman',
+    role: 'donor',
+    phone_number: '+91 98765 00003',
+    town: 'Madurai',
+    is_approved: true,
+    created_at: '2024-06-10T00:00:00Z'
+  },
+  {
+    id: 'usr-seeker-1',
+    email: 'seeker@auradonation.org',
+    full_name: 'Emergency Blood Seeker',
+    role: 'seeker',
+    phone_number: '+91 98765 88888',
+    town: 'Chennai',
+    is_approved: true,
+    created_at: '2024-02-01T00:00:00Z'
+  },
+  {
+    id: 'usr-hosp-1',
+    email: 'contact@apollo-chennai.org',
+    full_name: 'Apollo Hospital Admin',
+    role: 'hospital_admin',
+    phone_number: '+91 44 2829 0200',
+    town: 'Chennai',
+    is_approved: true,
+    created_at: '2024-01-10T00:00:00Z'
+  },
+  {
+    id: 'usr-organ-1',
+    email: 'organ.lead@tn.gov.in',
+    full_name: 'Organ Transplant Lead',
+    role: 'organ_coordinator',
+    phone_number: '+91 44 2829 3333',
+    town: 'Chennai',
+    is_approved: true,
+    created_at: '2024-01-12T00:00:00Z'
+  }
+];
 
 function loadStorage<T>(key: string, fallback: T): T {
   try {
@@ -42,6 +116,7 @@ function saveStorage<T>(key: string, data: T) {
 const isUUID = (str: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
 
 class DatabaseService {
+  private users: User[] = loadStorage(STORAGE_KEYS.USERS, INITIAL_USERS);
   private hospitals: Hospital[] = loadStorage(STORAGE_KEYS.HOSPITALS, INITIAL_HOSPITALS);
   private inventory: BloodInventoryItem[] = loadStorage(STORAGE_KEYS.INVENTORY, INITIAL_BLOOD_INVENTORY);
   private requests: BloodRequest[] = loadStorage(STORAGE_KEYS.REQUESTS, INITIAL_BLOOD_REQUESTS);
@@ -49,6 +124,7 @@ class DatabaseService {
   private organQueue: OrganQueueItem[] = loadStorage(STORAGE_KEYS.ORGAN_QUEUE, INITIAL_ORGAN_QUEUE);
   private crossMatches: CrossTownMatch[] = loadStorage(STORAGE_KEYS.CROSS_MATCHES, INITIAL_CROSS_MATCHES);
   private donationRecords: DonationRecord[] = loadStorage(STORAGE_KEYS.DONATION_RECORDS, INITIAL_DONATION_RECORDS);
+
   private notifications: AppNotification[] = loadStorage(STORAGE_KEYS.NOTIFICATIONS, [
     {
       id: 'notif-1',
@@ -79,6 +155,84 @@ class DatabaseService {
 
   private notify() {
     this.listeners.forEach(l => l());
+  }
+
+  // --- User Accounts Management ---
+  public getUsers(): User[] {
+    return this.users;
+  }
+
+  public addUser(userData: User): User {
+    const existingIndex = this.users.findIndex(u => u.email.toLowerCase() === userData.email.toLowerCase());
+    if (existingIndex >= 0) {
+      this.users[existingIndex] = { ...this.users[existingIndex], ...userData };
+    } else {
+      this.users.unshift(userData);
+    }
+    saveStorage(STORAGE_KEYS.USERS, this.users);
+
+    // If user is a donor, ensure a donor profile exists in donors list
+    if (userData.role === 'donor') {
+      const existingDonor = this.donors.find(d => d.email.toLowerCase() === userData.email.toLowerCase() || d.user_id === userData.id);
+      if (!existingDonor) {
+        const newDnr: Donor = {
+          id: `dnr-${Date.now()}`,
+          user_id: userData.id,
+          full_name: userData.full_name,
+          email: userData.email,
+          phone: userData.phone_number || '+91 98765 43210',
+          town: userData.town || 'Chennai',
+          blood_group: 'O-',
+          weight_kg: 65,
+          age: 28,
+          medical_history: ['Clear Clearance Certificate'],
+          is_verified: userData.is_approved ?? false,
+          is_available: true,
+          total_donations: 0,
+          badge: 'Silver',
+          created_at: new Date().toISOString()
+        };
+        this.donors.unshift(newDnr);
+        saveStorage(STORAGE_KEYS.DONORS, this.donors);
+      }
+    }
+
+    this.notify();
+    return userData;
+  }
+
+  public approveUserAccount(userId: string) {
+    const usr = this.users.find(u => u.id === userId);
+    if (usr) {
+      usr.is_approved = true;
+      saveStorage(STORAGE_KEYS.USERS, this.users);
+
+      // Verify donor record if exists
+      const dnr = this.donors.find(d => d.user_id === userId || d.email.toLowerCase() === usr.email.toLowerCase());
+      if (dnr) {
+        dnr.is_verified = true;
+        saveStorage(STORAGE_KEYS.DONORS, this.donors);
+      }
+
+      this.addNotification({
+        type: 'status_update',
+        title: '👑 Account Approved by Super Admin',
+        message: `User account for ${usr.full_name} (${usr.email}) has been approved by Master Super Admin.`,
+        is_read: false
+      });
+
+      this.notify();
+    }
+  }
+
+  public updateUserRole(userId: string, newRole: UserRole) {
+    const usr = this.users.find(u => u.id === userId);
+    if (usr) {
+      usr.role = newRole;
+      usr.is_approved = true;
+      saveStorage(STORAGE_KEYS.USERS, this.users);
+      this.notify();
+    }
   }
 
   // --- Hospitals & Inventory ---
@@ -121,6 +275,23 @@ class DatabaseService {
 
   public getHospitalById(id: string): Hospital | undefined {
     return this.hospitals.find(h => h.id === id);
+  }
+
+  public verifyHospitalNode(hospitalId: string) {
+    const hosp = this.hospitals.find(h => h.id === hospitalId);
+    if (hosp) {
+      hosp.is_verified = true;
+      saveStorage(STORAGE_KEYS.HOSPITALS, this.hospitals);
+
+      this.addNotification({
+        type: 'status_update',
+        title: '🏥 Hospital Node Verified',
+        message: `Hospital node ${hosp.name} (${hosp.town}) verified and authorized by Super Admin.`,
+        is_read: false
+      });
+
+      this.notify();
+    }
   }
 
   public getBloodInventory(hospitalId?: string): BloodInventoryItem[] {
@@ -168,17 +339,25 @@ class DatabaseService {
   }
 
   // --- Blood Requests ---
-  public getBloodRequests(): BloodRequest[] {
-    return this.requests;
+  public getBloodRequests(options?: { includePendingApproval?: boolean }): BloodRequest[] {
+    if (options?.includePendingApproval) {
+      return this.requests;
+    }
+    // Donors & Public only see requests approved by Super Admin
+    return this.requests.filter(r => r.is_approved !== false);
   }
 
-  public createBloodRequest(data: Omit<BloodRequest, 'id' | 'requested_date' | 'status' | 'units_fulfilled'>): BloodRequest {
+  public createBloodRequest(
+    data: Omit<BloodRequest, 'id' | 'requested_date' | 'status' | 'units_fulfilled'>,
+    isApprovedDirectly: boolean = false
+  ): BloodRequest {
     const newReq: BloodRequest = {
       ...data,
       id: `req-${Date.now()}`,
       requested_date: new Date().toISOString(),
       status: 'pending',
-      units_fulfilled: 0
+      units_fulfilled: 0,
+      is_approved: isApprovedDirectly
     };
     this.requests.unshift(newReq);
     saveStorage(STORAGE_KEYS.REQUESTS, this.requests);
@@ -202,13 +381,34 @@ class DatabaseService {
     // Trigger Notification
     this.addNotification({
       type: 'blood_request',
-      title: `${newReq.urgency_level === 'critical' ? '🔴 CRITICAL' : '🚨 URGENT'}: ${newReq.blood_group} Blood Needed`,
-      message: `${newReq.hospital_name} requested ${newReq.units_needed} units of ${newReq.blood_group} blood in ${newReq.town}.`,
+      title: isApprovedDirectly
+        ? `${newReq.urgency_level === 'critical' ? '🔴 CRITICAL' : '🚨 URGENT'}: ${newReq.blood_group} Blood Needed`
+        : `⏳ Request Submitted (Pending Super Admin Approval)`,
+      message: isApprovedDirectly
+        ? `${newReq.hospital_name} requested ${newReq.units_needed} units of ${newReq.blood_group} blood in ${newReq.town}.`
+        : `Emergency blood request for ${newReq.patient_name} submitted. Waiting Super Admin approval before broadcasting to donors.`,
       is_read: false
     });
 
     this.notify();
     return newReq;
+  }
+
+  public approveBloodRequest(requestId: string) {
+    const req = this.requests.find(r => r.id === requestId);
+    if (req) {
+      req.is_approved = true;
+      saveStorage(STORAGE_KEYS.REQUESTS, this.requests);
+
+      this.addNotification({
+        type: 'status_update',
+        title: '🟢 Blood Request Approved & Broadcasted',
+        message: `Super Admin approved emergency blood request for ${req.patient_name} (${req.blood_group}). Now live to all active donors.`,
+        is_read: false
+      });
+
+      this.notify();
+    }
   }
 
   public acceptBloodRequest(requestId: string, donorId: string, donorName: string) {
@@ -227,6 +427,34 @@ class DatabaseService {
         type: 'status_update',
         title: '✅ Donor Matched & Accepted',
         message: `${donorName} agreed to donate ${req.blood_group} for request at ${req.hospital_name}.`,
+        is_read: false
+      });
+
+      this.notify();
+    }
+  }
+
+  public updateBloodRequestStatus(requestId: string, status: RequestStatus) {
+    const req = this.requests.find(r => r.id === requestId);
+    if (req) {
+      req.status = status;
+      req.is_approved = true;
+      if (status === 'completed') {
+        req.units_fulfilled = req.units_needed;
+        req.completed_date = new Date().toISOString();
+      }
+      saveStorage(STORAGE_KEYS.REQUESTS, this.requests);
+
+      if (isSupabaseConfigured && isUUID(requestId)) {
+        supabase.from('blood_requests').update({ status }).eq('id', requestId).then(({ error }) => {
+          if (error) console.warn('Supabase request status update note:', error.message);
+        });
+      }
+
+      this.addNotification({
+        type: 'status_update',
+        title: `🩸 Blood Request Updated (${status.toUpperCase()})`,
+        message: `Patient ${req.patient_name}'s blood request status changed to ${status}.`,
         is_read: false
       });
 
@@ -303,15 +531,22 @@ class DatabaseService {
   }
 
   // --- Organ Queue & Cross Matches ---
-  public getOrganQueue(): OrganQueueItem[] {
-    return this.organQueue;
+  public getOrganQueue(options?: { includePendingApproval?: boolean }): OrganQueueItem[] {
+    if (options?.includePendingApproval) {
+      return this.organQueue;
+    }
+    return this.organQueue.filter(o => o.is_approved !== false);
   }
 
-  public addOrganQueueCandidate(candidate: Omit<OrganQueueItem, 'id' | 'status' | 'waiting_since'>): OrganQueueItem {
+  public addOrganQueueCandidate(
+    candidate: Omit<OrganQueueItem, 'id' | 'status' | 'waiting_since'>,
+    isApprovedDirectly: boolean = false
+  ): OrganQueueItem {
     const newItem: OrganQueueItem = {
       ...candidate,
       id: `org-${Date.now()}`,
       status: 'waiting',
+      is_approved: isApprovedDirectly,
       waiting_since: new Date().toISOString().split('T')[0]
     };
     this.organQueue.unshift(newItem);
@@ -330,8 +565,34 @@ class DatabaseService {
       if (error) console.warn('Supabase organ queue sync note:', error.message);
     });
 
+    this.addNotification({
+      type: 'organ_match',
+      title: isApprovedDirectly
+        ? '🟣 Organ Queue Candidate Listed'
+        : '⏳ Organ Candidate Registered (Pending Super Admin Clearance)',
+      message: `Patient ${newItem.patient_code} (${newItem.organ_type}) registered in organ transplant database.`,
+      is_read: false
+    });
+
     this.notify();
     return newItem;
+  }
+
+  public approveOrganCandidate(candidateId: string) {
+    const item = this.organQueue.find(o => o.id === candidateId);
+    if (item) {
+      item.is_approved = true;
+      saveStorage(STORAGE_KEYS.ORGAN_QUEUE, this.organQueue);
+
+      this.addNotification({
+        type: 'status_update',
+        title: '🟣 Organ Candidate Approved by Super Admin',
+        message: `Candidate ${item.patient_code} (${item.organ_type}) verified and added to live HLA tissue matching.`,
+        is_read: false
+      });
+
+      this.notify();
+    }
   }
 
   public getCrossTownMatches(): CrossTownMatch[] {

@@ -18,8 +18,9 @@ export interface User {
   email: string;
   full_name: string;
   role: UserRole;
-  phone_number: string;
+  phone_number?: string;
   town: string;
+  is_approved?: boolean;
   created_at: string;
 }
 
@@ -79,12 +80,15 @@ export interface BloodRequest {
   hospital_id: string;
   hospital_name: string;
   patient_id?: string;
+  patient_code?: string;
   patient_name: string;
   blood_group: BloodGroup;
   units_needed: number;
   units_fulfilled: number;
   urgency_level: UrgencyLevel;
+  urgency?: UrgencyLevel;
   status: RequestStatus;
+  is_approved?: boolean;
   donor_id?: string;
   donor_name?: string;
   requested_date: string;
@@ -124,12 +128,15 @@ export interface OrganQueueItem {
   hospital_name: string;
   patient_id: string;
   patient_code: string;
+  patient_name?: string;
+  age?: number;
   organ_type: OrganType;
   blood_group: BloodGroup;
   hla_tissue_type: string; // Encrypted tissue string
   urgency_score: number; // 1 to 5
   waiting_since: string;
   status: OrganQueueStatus;
+  is_approved?: boolean;
   compatible_donor_id?: string;
   compatibility_score?: number; // percentage
 }

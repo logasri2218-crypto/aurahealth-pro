@@ -45,9 +45,63 @@ function MainLayout() {
 
   const isAuthenticated = user !== null && role !== 'public';
 
+  const rolePathMap: Record<string, string> = {
+    '/dashboard/donor': 'donor',
+    '/dashboard/seeker': 'seeker',
+    '/dashboard/hospital': 'hospital_admin',
+    '/dashboard/organ-coordinator': 'organ_coordinator',
+    '/dashboard/admin': 'super_admin'
+  };
+
+  const isRoleAllowedForPath = (targetPath: string) => {
+    if (!targetPath.startsWith('/dashboard')) return true;
+    if (role === 'super_admin') return true; // Super admin has full access to all portals
+    const requiredRole = rolePathMap[targetPath];
+    if (!requiredRole) return true;
+    return role === requiredRole;
+  };
+
   const renderContent = () => {
     if (isProtected(currentPath) && !isAuthenticated) {
       return <LoginPage onNavigate={navigate} redirectPath={currentPath} />;
+    }
+
+    if (isProtected(currentPath) && !isRoleAllowedForPath(currentPath)) {
+      const allowedDashboard = rolePathMap[role]
+        ? Object.keys(rolePathMap).find(k => rolePathMap[k] === role) || '/'
+        : '/';
+
+      return (
+        <div className="max-w-4xl mx-auto my-16 p-8 bg-white rounded-3xl border border-rose-200 shadow-xl space-y-6 text-center">
+          <div className="w-16 h-16 bg-rose-100 text-rose-600 rounded-2xl flex items-center justify-center text-3xl mx-auto font-bold border border-rose-200 shadow-xs">
+            🔒
+          </div>
+          <div>
+            <span className="bg-rose-100 text-rose-800 font-mono font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wider">
+              Role Permission Restricted
+            </span>
+            <h2 className="text-2xl font-extrabold text-slate-900 mt-3">Access Control Enforcement</h2>
+            <p className="text-xs text-slate-600 font-mono max-w-lg mx-auto mt-2">
+              Your active account role is <span className="font-extrabold text-rose-700 uppercase font-bold">[{role}]</span>. You do not have permission to access the requested route <span className="font-mono text-slate-800 font-bold">{currentPath}</span>.
+            </p>
+          </div>
+
+          <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-4">
+            <button
+              onClick={() => navigate(allowedDashboard)}
+              className="px-6 py-3 bg-[#0A5FBF] hover:bg-blue-700 text-white font-extrabold text-xs rounded-xl shadow-md transition-all"
+            >
+              Go to My Allowed Portal ({role.replace('_', ' ').toUpperCase()}) 🚀
+            </button>
+            <button
+              onClick={() => navigate('/')}
+              className="px-6 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl border border-slate-300 transition-all"
+            >
+              Return Home 🏠
+            </button>
+          </div>
+        </div>
+      );
     }
 
     switch (currentPath) {

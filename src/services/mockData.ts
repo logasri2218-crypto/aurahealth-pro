@@ -323,17 +323,20 @@ export const INITIAL_ORGAN_QUEUE: OrganQueueItem[] = [
 export const INITIAL_CROSS_MATCHES: CrossTownMatch[] = [
   {
     id: 'match-1',
-    organ_queue_id: 'org-1',
-    donor_id: 'dnr-2',
-    donor_hospital_id: 'hosp-3',
-    donor_town: 'Coimbatore',
-    recipient_hospital_id: 'hosp-1',
-    recipient_town: 'Chennai',
+    request_id: 'org-1',
+    organ_or_blood: 'organ',
     organ_type: 'kidney',
-    compatibility_score: 94,
-    transport_distance_km: 510,
-    cold_ischemia_limit_hours: 24,
-    status: 'pending_confirmation',
+    blood_group: 'O+',
+    source_hospital_id: 'hosp-3',
+    source_hospital_name: 'Kovai Medical Center (KMCH)',
+    source_town: 'Coimbatore',
+    target_hospital_id: 'hosp-1',
+    target_hospital_name: 'Apollo Speciality Hospital',
+    target_town: 'Chennai',
+    match_status: 'pending_confirmation',
+    doctor_confirmation_source: true,
+    doctor_confirmation_target: false,
+    estimated_arrival_mins: 25,
     created_at: new Date(Date.now() - 180 * 60000).toISOString()
   }
 ];
@@ -342,10 +345,13 @@ export const INITIAL_DONATION_RECORDS: DonationRecord[] = [
   {
     id: 'rec-1',
     donor_id: 'dnr-1',
+    hospital_id: 'hosp-1',
     hospital_name: 'Apollo Speciality Hospital',
     donation_date: '2025-05-10',
+    next_eligible_date: '2025-08-10',
     blood_group: 'O-',
-    units: 1,
-    certificate_issued: true
+    units_donated: 1,
+    status: 'completed',
+    certificate_id: 'CERT-AURA-8492'
   }
 ];

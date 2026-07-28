@@ -8,12 +8,14 @@ CREATE TABLE IF NOT EXISTS users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   email VARCHAR UNIQUE NOT NULL,
   full_name VARCHAR NOT NULL,
-  role VARCHAR DEFAULT 'public' CHECK (role IN ('public', 'donor', 'seeker', 'hospital_admin', 'organ_coordinator')),
-  phone_number VARCHAR UNIQUE,
+  role VARCHAR DEFAULT 'public' CHECK (role IN ('public', 'donor', 'seeker', 'hospital_admin', 'organ_coordinator', 'super_admin')),
+  phone_number VARCHAR,
   town VARCHAR NOT NULL,
   created_at TIMESTAMP DEFAULT NOW(),
   updated_at TIMESTAMP DEFAULT NOW()
 );
+
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_phone_number_key;
 
 -- 2. Hospitals Table
 CREATE TABLE IF NOT EXISTS hospitals (
@@ -41,6 +43,7 @@ CREATE TABLE IF NOT EXISTS hospitals (
 CREATE TABLE IF NOT EXISTS donors (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  full_name VARCHAR,
   blood_group VARCHAR(3) NOT NULL,
   weight_kg INT CHECK (weight_kg >= 45),
   age INT CHECK (age >= 18 AND age <= 65),
@@ -51,6 +54,7 @@ CREATE TABLE IF NOT EXISTS donors (
   verified_by_hospital UUID REFERENCES hospitals(id),
   total_donations INT DEFAULT 0,
   badge VARCHAR DEFAULT 'Silver',
+  town VARCHAR,
   created_at TIMESTAMP DEFAULT NOW()
 );
 
@@ -69,6 +73,7 @@ CREATE TABLE IF NOT EXISTS blood_inventory (
 CREATE TABLE IF NOT EXISTS blood_requests (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   hospital_id UUID REFERENCES hospitals(id) ON DELETE CASCADE,
+  hospital_name VARCHAR,
   patient_name VARCHAR NOT NULL,
   blood_group VARCHAR(3) NOT NULL,
   units_needed INT NOT NULL CHECK (units_needed > 0),
@@ -88,7 +93,6 @@ CREATE TABLE IF NOT EXISTS blood_requests (
 CREATE TABLE IF NOT EXISTS organ_queue (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   hospital_id UUID REFERENCES hospitals(id) ON DELETE CASCADE,
-  patient_id UUID NOT NULL,
   patient_code VARCHAR NOT NULL, -- Encrypted PII code (e.g. PT-9421-X)
   organ_type VARCHAR NOT NULL CHECK (organ_type IN ('kidney', 'liver', 'heart', 'lung', 'pancreas')),
   blood_group VARCHAR(3) NOT NULL,
@@ -116,16 +120,27 @@ CREATE TABLE IF NOT EXISTS cross_town_matches (
 );
 
 -- 8. Row Level Security (RLS) Policies
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE hospitals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE donors ENABLE ROW LEVEL SECURITY;
+ALTER TABLE blood_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE blood_inventory ENABLE ROW LEVEL SECURITY;
 ALTER TABLE organ_queue ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "public_view_hospitals" ON hospitals FOR SELECT USING (true);
+DROP POLICY IF EXISTS "allow_users_access" ON users;
+CREATE POLICY "allow_users_access" ON users FOR ALL USING (true) WITH CHECK (true);
 
-CREATE POLICY "donor_view_own" ON donors FOR SELECT USING (auth.uid() = user_id);
+DROP POLICY IF EXISTS "allow_hospitals_access" ON hospitals;
+CREATE POLICY "allow_hospitals_access" ON hospitals FOR ALL USING (true) WITH CHECK (true);
 
-CREATE POLICY "hospital_admin_organ_access" ON organ_queue FOR ALL USING (
-  EXISTS (
-    SELECT 1 FROM hospitals WHERE id = organ_queue.hospital_id AND admin_user_id = auth.uid()
-  )
-);
+DROP POLICY IF EXISTS "allow_donors_access" ON donors;
+CREATE POLICY "allow_donors_access" ON donors FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "allow_requests_access" ON blood_requests;
+CREATE POLICY "allow_requests_access" ON blood_requests FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "allow_inventory_access" ON blood_inventory;
+CREATE POLICY "allow_inventory_access" ON blood_inventory FOR ALL USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "allow_organ_access" ON organ_queue;
+CREATE POLICY "allow_organ_access" ON organ_queue FOR ALL USING (true) WITH CHECK (true);

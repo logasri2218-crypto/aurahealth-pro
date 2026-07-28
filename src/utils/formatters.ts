@@ -1,7 +1,9 @@
 import type { UrgencyLevel, RequestStatus, OrganQueueStatus } from '../types';
 
-export function formatRelativeTime(dateString: string): string {
+export function formatRelativeTime(dateString?: string): string {
+  if (!dateString) return 'Recently';
   const date = new Date(dateString);
+  if (isNaN(date.getTime())) return 'Recently';
   const now = new Date();
   const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
 

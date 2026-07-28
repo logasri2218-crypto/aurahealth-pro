@@ -12,7 +12,7 @@ interface BecomeDonorPageProps {
 
 export const BecomeDonorPage: React.FC<BecomeDonorPageProps> = ({ onNavigate }) => {
   const { showToast } = useNotification();
-  const { signUp, user } = useAuth();
+  const { signUp, user, role } = useAuth();
   const [currentStep, setCurrentStep] = useState<number>(1);
 
   // Step 1 State
@@ -95,6 +95,52 @@ export const BecomeDonorPage: React.FC<BecomeDonorPageProps> = ({ onNavigate }) 
     showToast('Registration Successful!', 'Welcome to AURA Donor Network.', 'success');
     onNavigate('/dashboard/donor');
   };
+
+  if (!user || role === 'public') {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-6">
+        <div className="w-16 h-16 rounded-3xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-3xl mx-auto shadow-md border border-emerald-200">
+          🔒
+        </div>
+        <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">
+          Sign In Required to Access Data
+        </h2>
+        <p className="text-slate-600 max-w-lg mx-auto text-sm leading-relaxed">
+          Submitting donor medical pre-screening and accessing donor profiles is restricted to authenticated users. Please sign in with your email & password to continue.
+        </p>
+        <button
+          onClick={() => onNavigate('/login')}
+          className="px-8 py-3.5 bg-[#0A5FBF] hover:bg-blue-700 text-white font-bold text-xs rounded-2xl shadow-xl shadow-blue-600/20 transition-all inline-flex items-center gap-2"
+        >
+          <span>Sign In to Access Data →</span>
+        </button>
+      </div>
+    );
+  }
+
+  if (user && user.is_approved === false && role !== 'super_admin') {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-6">
+        <div className="w-16 h-16 rounded-3xl bg-amber-100 text-amber-800 flex items-center justify-center text-3xl mx-auto shadow-md border border-amber-200">
+          ⏳
+        </div>
+        <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">
+          Pending Super Admin Approval
+        </h2>
+        <p className="text-slate-600 max-w-lg mx-auto text-sm leading-relaxed">
+          Your account registration for <strong className="text-slate-900">{user.email}</strong> is under review by the Super Admin. Donor submission and portal features will be active once authorized by Super Admin.
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+          <button
+            onClick={() => onNavigate('/dashboard/admin')}
+            className="px-6 py-3 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl shadow-lg transition-all"
+          >
+            👑 Authorize Account as Super Admin
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
@@ -215,7 +261,7 @@ export const BecomeDonorPage: React.FC<BecomeDonorPageProps> = ({ onNavigate }) 
                   onChange={e => setTown(e.target.value)}
                   className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-[#0A5FBF]"
                 >
-                  {TOWNS.filter(t => t !== 'All Towns').map(t => (
+                  {TOWNS.filter(t => (t as string) !== 'All Towns').map(t => (
                     <option key={t} value={t}>
                       {t}
                     </option>

@@ -6,12 +6,14 @@ import { HospitalCard } from '../../components/cards/HospitalCard';
 import { HospitalMap } from '../../components/maps/HospitalMap';
 import { Modal } from '../../components/common/Modal';
 import { SearchIcon, HospitalIcon, BloodDropIcon, HeartOrganIcon, VerifiedIcon, PhoneIcon } from '../../components/common/Icons';
+import { useAuth } from '../../store/AuthContext';
 
 interface HospitalDirectoryPageProps {
   onNavigate: (path: string) => void;
 }
 
 export const HospitalDirectoryPage: React.FC<HospitalDirectoryPageProps> = ({ onNavigate }) => {
+  const { user, role } = useAuth();
   const [hospitals, setHospitals] = useState<Hospital[]>(() => dbService.getHospitals());
   const [selectedTown, setSelectedTown] = useState<string>('All Districts (Tamil Nadu)');
   const [loading, setLoading] = useState<boolean>(false);
@@ -79,6 +81,52 @@ export const HospitalDirectoryPage: React.FC<HospitalDirectoryPageProps> = ({ on
     }
     return true;
   });
+
+  if (!user || role === 'public') {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-6">
+        <div className="w-16 h-16 rounded-3xl bg-amber-100 text-amber-700 flex items-center justify-center text-3xl mx-auto shadow-md border border-amber-200">
+          🔒
+        </div>
+        <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">
+          Sign In Required to Access Data
+        </h2>
+        <p className="text-slate-600 max-w-lg mx-auto text-sm leading-relaxed">
+          Hospital stock levels, emergency contact lines, and organ transplant details are restricted to authenticated users. Please sign in with your email & password to access verified district healthcare data.
+        </p>
+        <button
+          onClick={() => onNavigate('/login')}
+          className="px-8 py-3.5 bg-[#0A5FBF] hover:bg-blue-700 text-white font-bold text-xs rounded-2xl shadow-xl shadow-blue-600/20 transition-all inline-flex items-center gap-2"
+        >
+          <span>Sign In to Access Data →</span>
+        </button>
+      </div>
+    );
+  }
+
+  if (user && user.is_approved === false && role !== 'super_admin') {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-6">
+        <div className="w-16 h-16 rounded-3xl bg-amber-100 text-amber-800 flex items-center justify-center text-3xl mx-auto shadow-md border border-amber-200">
+          ⏳
+        </div>
+        <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">
+          Pending Super Admin Approval
+        </h2>
+        <p className="text-slate-600 max-w-lg mx-auto text-sm leading-relaxed">
+          Your account registration for <strong className="text-slate-900">{user.email}</strong> is under review by the Super Admin. Full hospital directory details and emergency contact lines will be accessible once approved by Super Admin.
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+          <button
+            onClick={() => onNavigate('/dashboard/admin')}
+            className="px-6 py-3 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl shadow-lg transition-all"
+          >
+            👑 Authorize Account as Super Admin
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">

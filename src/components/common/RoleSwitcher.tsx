@@ -2,51 +2,74 @@ import React from 'react';
 import { useAuth } from '../../store/AuthContext';
 import type { UserRole } from '../../types';
 
-export const RoleSwitcher: React.FC = () => {
-  const { role, login, logout, user } = useAuth();
+interface RoleSwitcherProps {
+  onNavigate?: (path: string) => void;
+}
 
-  const roleCredentials: Record<UserRole, { email: string; label: string; icon: string; activeClass: string }> = {
-    public: { email: '', label: 'Public Portal', icon: '🌐', activeClass: 'bg-slate-900 text-white shadow-md shadow-slate-900/10 border-slate-900' },
-    donor: { email: 'donor@auradonation.org', label: 'Blood Donor', icon: '🩸', activeClass: 'bg-rose-600 text-white shadow-md shadow-rose-600/20 border-rose-600' },
-    seeker: { email: 'seeker@auradonation.org', label: 'Blood Seeker', icon: '🆘', activeClass: 'bg-amber-500 text-white shadow-md shadow-amber-500/20 border-amber-500' },
-    hospital_admin: { email: 'hospital@auradonation.org', label: 'Hospital Admin', icon: '🏥', activeClass: 'bg-[#0A5FBF] text-white shadow-md shadow-blue-600/20 border-[#0A5FBF]' },
-    organ_coordinator: { email: 'organ@auradonation.org', label: 'Organ Console', icon: '🧬', activeClass: 'bg-purple-600 text-white shadow-md shadow-purple-600/20 border-purple-600' },
-    super_admin: { email: 'admin@auradonation.org', label: 'Super Admin', icon: '👑', activeClass: 'bg-emerald-700 text-white shadow-md shadow-emerald-700/20 border-emerald-700' }
+export const RoleSwitcher: React.FC<RoleSwitcherProps> = ({ onNavigate }) => {
+  const { role, user, logout } = useAuth();
+
+  const roleMeta: Record<UserRole, { label: string; icon: string; dashboard: string }> = {
+    public: { label: 'Public Visitor', icon: '🌐', dashboard: '/' },
+    donor: { label: 'Blood Donor', icon: '🩸', dashboard: '/dashboard/donor' },
+    seeker: { label: 'Blood Seeker', icon: '🆘', dashboard: '/dashboard/seeker' },
+    hospital_admin: { label: 'Hospital Admin', icon: '🏥', dashboard: '/dashboard/hospital' },
+    organ_coordinator: { label: 'Organ Console', icon: '🧬', dashboard: '/dashboard/organ-coordinator' },
+    super_admin: { label: 'Super Admin', icon: '👑', dashboard: '/dashboard/admin' }
   };
 
-  const handleSwitch = async (rId: UserRole) => {
-    if (rId === 'public') {
-      await logout();
+  const handleSelectPortal = (targetRole: string) => {
+    if (targetRole === 'public') {
+      logout();
+      if (onNavigate) onNavigate('/');
+      else window.location.hash = '/';
       return;
     }
-    const creds = roleCredentials[rId];
-    await login(creds.email, rId, 'password123');
+
+    if (onNavigate) onNavigate('/login');
+    else window.location.hash = '/login';
   };
 
+  if (user && role !== 'public') {
+    const currentInfo = roleMeta[role] || roleMeta.donor;
+    return (
+      <div className="flex items-center gap-2 bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-700 text-xs">
+        <span className="text-emerald-400 font-mono text-[11px] font-bold flex items-center gap-1">
+          <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          ACTIVE SESSION:
+        </span>
+        <span className="font-bold text-white flex items-center gap-1">
+          <span>{currentInfo.icon}</span>
+          <span className="hidden sm:inline">{user.full_name || user.email}</span>
+          <span className="bg-slate-700 text-slate-300 text-[10px] px-1.5 py-0.5 rounded-md font-mono">{currentInfo.label}</span>
+        </span>
+        <button
+          onClick={() => {
+            logout();
+            if (onNavigate) onNavigate('/login');
+          }}
+          className="ml-1 text-[11px] bg-red-950/60 hover:bg-red-900 text-rose-300 hover:text-white px-2 py-0.5 rounded-lg border border-red-800/50 transition-all font-semibold"
+        >
+          Sign Out 🚪
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200 backdrop-blur-md text-xs">
-      <span className="text-slate-400 px-2 font-mono text-[10px] uppercase font-bold tracking-wider hidden xl:inline">
-        AUTH PERSONA:
-      </span>
-      {(Object.keys(roleCredentials) as UserRole[]).map(rId => {
-        const item = roleCredentials[rId];
-        const isActive = role === rId && (rId === 'public' ? user === null : user !== null);
-        return (
-          <button
-            key={rId}
-            onClick={() => handleSwitch(rId)}
-            className={`px-3 py-1.5 rounded-lg transition-all duration-200 flex items-center gap-1.5 font-semibold text-xs border ${
-              isActive
-                ? `${item.activeClass} font-bold`
-                : 'text-slate-600 border-transparent hover:text-slate-900 hover:bg-slate-200/60'
-            }`}
-            title={`Authenticate as ${item.label}`}
-          >
-            <span>{item.icon}</span>
-            <span className="hidden md:inline">{item.label}</span>
-          </button>
-        );
-      })}
+    <div className="flex items-center gap-2 bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-700 text-xs">
+      <span className="text-sky-400 font-mono text-[11px] font-bold">PORTAL LOGIN:</span>
+      <select
+        onChange={e => handleSelectPortal(e.target.value)}
+        defaultValue=""
+        className="bg-slate-900 text-white font-bold text-xs py-1 px-2.5 rounded-lg border border-slate-700 focus:outline-none cursor-pointer"
+      >
+        <option value="" disabled>Select Portal...</option>
+        <option value="donor">🩸 Blood Donor Portal</option>
+        <option value="seeker">🆘 Blood Seeker Portal</option>
+        <option value="hospital_admin">🏥 Hospital Administration</option>
+        <option value="organ_coordinator">🧬 Organ Transplant Console</option>
+      </select>
     </div>
   );
 };

@@ -39,9 +39,9 @@ export const BloodRequestForm: React.FC<BloodRequestFormProps> = ({ hospitals, o
       contact_phone: contactPhone,
       notes,
       town: selectedHosp?.town || TOWNS[1]
-    });
+    }, false);
 
-    showToast('Blood Request Submitted', 'Broadcast sent to nearby verified donors & hospitals!', 'success');
+    showToast('Blood Request Submitted', 'Request submitted for Super Admin verification before donor broadcast.', 'info');
     onSuccess();
   };
 

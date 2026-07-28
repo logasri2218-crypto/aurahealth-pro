@@ -14,7 +14,7 @@ interface BloodRequestsPageProps {
 }
 
 export const BloodRequestsPage: React.FC<BloodRequestsPageProps> = ({ onNavigate }) => {
-  const { currentDonorProfile } = useAuth();
+  const { user, role, currentDonorProfile } = useAuth();
   const { showToast } = useNotification();
   const [requests, setRequests] = useState<BloodRequest[]>(dbService.getBloodRequests());
   const [selectedUrgency, setSelectedUrgency] = useState<string>('all');
@@ -29,7 +29,7 @@ export const BloodRequestsPage: React.FC<BloodRequestsPageProps> = ({ onNavigate
 
   useEffect(() => {
     return dbService.subscribe(() => {
-      setRequests(dbService.getBloodRequests());
+      setRequests([...dbService.getBloodRequests()]);
     });
   }, []);
 
@@ -38,6 +38,52 @@ export const BloodRequestsPage: React.FC<BloodRequestsPageProps> = ({ onNavigate
     if (selectedBloodGroup !== 'all' && r.blood_group !== selectedBloodGroup) return false;
     return true;
   });
+
+  if (!user || role === 'public') {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-6">
+        <div className="w-16 h-16 rounded-3xl bg-rose-100 text-rose-700 flex items-center justify-center text-3xl mx-auto shadow-md border border-rose-200">
+          🔒
+        </div>
+        <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">
+          Sign In Required to Access Data
+        </h2>
+        <p className="text-slate-600 max-w-lg mx-auto text-sm leading-relaxed">
+          Live patient emergency blood requests and donor contact info are protected under healthcare privacy standards. Please sign in with your email & password to view active blood requests and match alerts.
+        </p>
+        <button
+          onClick={() => onNavigate('/login')}
+          className="px-8 py-3.5 bg-[#0A5FBF] hover:bg-blue-700 text-white font-bold text-xs rounded-2xl shadow-xl shadow-blue-600/20 transition-all inline-flex items-center gap-2"
+        >
+          <span>Sign In to Access Data →</span>
+        </button>
+      </div>
+    );
+  }
+
+  if (user && user.is_approved === false && role !== 'super_admin') {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-20 text-center space-y-6">
+        <div className="w-16 h-16 rounded-3xl bg-amber-100 text-amber-800 flex items-center justify-center text-3xl mx-auto shadow-md border border-amber-200">
+          ⏳
+        </div>
+        <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">
+          Pending Super Admin Approval
+        </h2>
+        <p className="text-slate-600 max-w-lg mx-auto text-sm leading-relaxed">
+          Your account registration for <strong className="text-slate-900">{user.email}</strong> is under review by the Super Admin. Full patient requests and contact details will be accessible once approved by Super Admin.
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+          <button
+            onClick={() => onNavigate('/dashboard/admin')}
+            className="px-6 py-3 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl shadow-lg transition-all"
+          >
+            👑 Authorize Account as Super Admin
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const handleOpenDonate = (req: BloodRequest) => {
     setActiveDonateReq(req);

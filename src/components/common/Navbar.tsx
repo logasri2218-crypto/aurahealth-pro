@@ -33,16 +33,60 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPath, onNavigate }) => {
     }
   };
 
-  const navLinks = [
-    { label: 'Home', path: '/' },
-    { label: 'Find Hospitals', path: '/hospitals' },
-    { label: 'Blood Requests', path: '/blood-requests' },
-    { label: 'Become a Donor', path: '/become-donor' }
-  ];
+  const getNavLinksForRole = (): { label: string; path: string }[] => {
+    switch (role) {
+      case 'super_admin':
+        return [
+          { label: 'Home', path: '/' },
+          { label: '👑 Master Admin Portal', path: '/dashboard/admin' },
+          { label: '🏥 Find Hospitals', path: '/hospitals' },
+          { label: '🚨 Blood Requests', path: '/blood-requests' },
+          { label: '🧬 Organ Console', path: '/dashboard/organ-coordinator' }
+        ];
 
-  if (role !== 'public') {
-    navLinks.push({ label: 'My Portal', path: getDashboardPathForRole() });
-  }
+      case 'hospital_admin':
+        return [
+          { label: 'Home', path: '/' },
+          { label: '🏥 Hospital Console', path: '/dashboard/hospital' },
+          { label: '🚨 Blood Requests', path: '/blood-requests' },
+          { label: '🏥 Hospital Directory', path: '/hospitals' }
+        ];
+
+      case 'organ_coordinator':
+        return [
+          { label: 'Home', path: '/' },
+          { label: '🧬 Organ Transplant Console', path: '/dashboard/organ-coordinator' },
+          { label: '🚨 Blood Requests', path: '/blood-requests' },
+          { label: '🏥 Hospital Directory', path: '/hospitals' }
+        ];
+
+      case 'donor':
+        return [
+          { label: 'Home', path: '/' },
+          { label: '🩸 Donor Portal', path: '/dashboard/donor' },
+          { label: '🚨 Blood Requests', path: '/blood-requests' },
+          { label: '🏥 Find Hospitals', path: '/hospitals' }
+        ];
+
+      case 'seeker':
+        return [
+          { label: 'Home', path: '/' },
+          { label: '🆘 Seeker Portal', path: '/dashboard/seeker' },
+          { label: '🚨 Blood Requests', path: '/blood-requests' },
+          { label: '🏥 Find Hospitals', path: '/hospitals' }
+        ];
+
+      default:
+        return [
+          { label: 'Home', path: '/' },
+          { label: 'Find Hospitals', path: '/hospitals' },
+          { label: 'Blood Requests', path: '/blood-requests' },
+          { label: 'Become a Donor', path: '/become-donor' }
+        ];
+    }
+  };
+
+  const navLinks = getNavLinksForRole();
 
 
   return (
@@ -69,7 +113,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPath, onNavigate }) => {
           </a>
 
           {/* Interactive Role Switcher */}
-          <RoleSwitcher />
+          <RoleSwitcher onNavigate={onNavigate} />
         </div>
       </div>
 
@@ -179,7 +223,15 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPath, onNavigate }) => {
                 onClick={() => onNavigate(getDashboardPathForRole())}
                 className="bg-[#0A5FBF] hover:bg-blue-700 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow-md shadow-blue-600/20 transition-all border border-blue-400/20 hidden sm:inline-block"
               >
-                Portal Dashboard
+                {role === 'super_admin'
+                  ? '👑 Master Portal'
+                  : role === 'hospital_admin'
+                  ? '🏥 Hospital Console'
+                  : role === 'organ_coordinator'
+                  ? '🧬 Organ Console'
+                  : role === 'seeker'
+                  ? '🆘 Seeker Portal'
+                  : '🩸 Donor Portal'}
               </button>
               <button
                 onClick={async () => {
